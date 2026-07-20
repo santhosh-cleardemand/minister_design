@@ -46,18 +46,28 @@ connected to the edge → alpha 0, ~65% of each frame cleared) before import.
 | eyes closed, arm up (blink while waving)         | fox_wave_up_blink   | (6)               |
 | eyes half/droopy, arms down                      | fox_blink_half      | (1)               |
 | eyes closed, arms down                           | fox_blink_closed    | (2)               |
-| pastel sky + ground + flowers (portrait scene)   | bg_plate            | (kept from prior) |
+| pastel sky + sun + clouds + ground-shadow oval   | bg_plate            | gh8cp8 (1408×3040)|
 
 All source suffixes refer to `Gemini_Generated_Image_ox61cxox61cxox61 *.png`.
 No fox placeholders were needed — all seven frames were present.
 
 ## 4. Screen & animation
-Single `WelcomeScreen`: `bg_plate` background, title "Hi, I'm your Minister" +
-subtitle in the upper area, `FoxMascot(mode: .greeting)` on the ground shadow,
-dark pill "Hi, Minister" button. `FoxMascot` uses ONE continuous
-`TimelineView(.animation)` clock: sine-crossfaded arm poses (raise-in →
-up ↔ up_out swing), independent triangle-pulse blink (so it can blink
-mid-wave), gentle breathe + bob, and per-frame `fit` alignment knobs.
+Single `WelcomeScreen`: `bg_plate` background (its built-in ground-shadow oval
+sits at ~89% height), title "Hi, I'm your Minister" + subtitle in the upper
+area, `FoxMascot(mode: .greeting)` whose VISIBLE feet are seated on that shadow
+(the art has ~8.3% transparent margin below the feet, subtracted in layout),
+dark pill "Hi, Minister" button.
+
+`FoxMascot` uses ONE continuous `TimelineView(.animation)` clock and is
+**grounded** per the animation brief:
+- Feet stay planted — NO bob, NO whole-body rotation/slide (verified: paw
+  bottom edge constant to ±1px across frames).
+- Breathing: subtle scale pulse 1.0 → ~1.025 anchored at the feet.
+- Wave: one arm, sine ease-in-out crossfade between up ↔ up_out from the
+  shoulder; arm raises in on open (base → mid → up).
+- Blink: independent eased sin-arch pulse (~0.15s) every ~3.8s, so it can blink
+  mid-wave.
+- Per-frame `fit` alignment knobs remove residual drift.
 
 ## 5. Build & run
 - CLI: `xcodebuild -scheme Minister -destination 'platform=iOS Simulator,name=iPhone 15' build`

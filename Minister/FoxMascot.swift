@@ -1,16 +1,23 @@
 import SwiftUI
 
-// MARK: - Fox mascot (open-app greeting: seamless wave + blink)
+// MARK: - Fox mascot (open-app greeting: grounded wave + independent blink)
 //
-// Assets required in Assets.xcassets (map from pictures/):
-//   fox_base, fox_wave_mid, fox_wave_up, fox_wave_up_out, fox_wave_up_blink
-//   (fox_blink_half, fox_blink_closed optional — used only for the idle state)
+// Design brief this file implements:
+//   • GROUNDED — the feet never move and never leave the floor. Every transform
+//     is anchored at the feet. No bob, no float, no whole-body rotation/slide.
+//   • IDLE BREATHING — a tiny scale pulse (1.0 → ~1.025) anchored at the feet,
+//     so only the body softly expands; the feet stay planted.
+//   • HAND WAVE — one arm waves from the shoulder with ease-in-out (slow at the
+//     ends, faster through the middle) via overlapping crossfades between poses.
+//     On open the arm raises in first, then keeps a slow, gentle continuous wave.
+//   • BLINK — independent timer, quick (~0.15s) and eased (smooth close/reopen),
+//     every few seconds, so the fox can blink mid-wave.
 //
-// Motion is driven by ONE continuous clock (TimelineView) so the wave is a
-// smooth sine path, not a slideshow: overlapping crossfades + easing + a
-// little body follow-through. Blink runs on its own phase so the fox can blink
-// mid-wave. Per-frame alignment knobs kill the drift between separately drawn
-// frames.
+// Assets: fox_base, fox_wave_mid, fox_wave_up, fox_wave_up_out, fox_wave_up_blink
+//         (fox_blink_half, fox_blink_closed used only by the idle mode).
+//
+// The fox art has ~8.3% transparent margin below the feet, so breathing is
+// anchored at y = feetAnchor (not the frame bottom) to keep the feet still.
 
 struct FoxMascot: View {
     var size: CGFloat = 260
@@ -30,13 +37,18 @@ struct FoxMascot: View {
         "fox_blink_half":    Fit(),
         "fox_blink_closed":  Fit(),
     ]
+    // Feet sit ~8.3% up from the bottom of the square art (measured). Anchor
+    // breathing here so the feet stay planted while the body expands.
+    private let feetAnchor = UnitPoint(x: 0.5, y: 1 - 0.083)
     // ─────────────────────────────────────────────────────────────
 
     // Tunables
-    private let waveSpeed  = 2.6     // rad/s — swing rate of the wave
-    private let raiseTime  = 0.55    // s — arm raise-in on appear
-    private let blinkEvery = 3.5     // s — blink period
-    private let blinkDur   = 0.18    // s — blink length
+    private let waveSpeed  = 2.4     // rad/s — swing rate of the wave (calm)
+    private let raiseTime  = 0.6     // s — arm raise-in on appear
+    private let breatheAmp = 0.025   // peak body expansion (1.0 → 1.025)
+    private let breatheRate = 1.3    // rad/s — slow breath
+    private let blinkEvery = 3.8     // s — blink period (3–5s feel)
+    private let blinkDur   = 0.15    // s — blink length
 
     @State private var start = Date()
 
@@ -44,28 +56,17 @@ struct FoxMascot: View {
         TimelineView(.animation) { tl in
             let t = tl.date.timeIntervalSince(start)
 
-            // continuous drivers
-            let swing   = (sin(t * waveSpeed) + 1) / 2          // 0…1 wave crossfade
-            let breathe = 1 + 0.025 * sin(t * 1.6)              // gentle breathe
-            let bob     = CGFloat(-3 * sin(t * 1.6))            // vertical bob
-            let tilt    = mode == .greeting ? 1.4 * sin(t * waveSpeed) : 0  // follow-through
+            // Wave crossfade — sine gives natural ease-in-out (slow at the ends).
+            let swing   = (sin(t * waveSpeed) + 1) / 2          // 0…1
+            // Breathing — never below 1.0, anchored at the feet.
+            let breathe = 1 + breatheAmp * (1 - cos(t * breatheRate)) / 2
             let raise   = min(1, t / raiseTime)                 // 0→1 arm raise-in
             let blink   = blinkAmount(t)
 
-            ZStack(alignment: .bottom) {
-                // grounding shadow (stays put while the body bobs)
-                Ellipse()
-                    .fill(Color.black.opacity(0.06))
-                    .frame(width: size * 0.5, height: size * 0.07)
-                    .blur(radius: 3)
-
-                content(mode: mode, swing: swing, raise: raise, blink: blink)
-                    .frame(width: size, height: size)
-                    .rotationEffect(.degrees(tilt), anchor: .bottom)
-                    .scaleEffect(breathe, anchor: .bottom)
-                    .offset(y: bob)
-            }
-            .frame(width: size, height: size)
+            content(mode: mode, swing: swing, raise: raise, blink: blink)
+                .frame(width: size, height: size)
+                .scaleEffect(breathe, anchor: feetAnchor)   // feet planted
+                .frame(width: size, height: size)
         }
         .onAppear { start = Date() }
     }
@@ -78,7 +79,7 @@ struct FoxMascot: View {
                 // entrance: base (arm down) dissolves up through mid into the wave
                 frame("fox_base").opacity(1 - raise)
                 frame("fox_wave_mid").opacity(raise * (1 - raise) * 2)   // brief midpoint
-                // steady wave: two arm poses always partially blended
+                // steady wave: two arm-up poses always partially blended (from the shoulder)
                 Group {
                     frame("fox_wave_up").opacity((1 - swing) * raise)
                     frame("fox_wave_up_out").opacity(swing * raise)
@@ -95,12 +96,11 @@ struct FoxMascot: View {
         }
     }
 
-    // 0→1→0 pulse once per blinkEvery seconds
+    // Smooth eased 0→1→0 pulse (sin arch) once per blinkEvery seconds.
     private func blinkAmount(_ t: Double) -> Double {
         let p = t.truncatingRemainder(dividingBy: blinkEvery)
         guard p < blinkDur else { return 0 }
-        let x = p / blinkDur                 // 0…1 across the blink
-        return 1 - abs(x - 0.5) * 2          // triangle: up then down
+        return sin(p / blinkDur * .pi)       // 0 → 1 → 0, eased at both ends
     }
 
     private func frame(_ name: String) -> some View {
