@@ -4,7 +4,7 @@ import SwiftUI
 struct MinisterApp: App {
     var body: some Scene {
         WindowGroup {
-            OnboardingV2()
+            WelcomeScreen()
         }
     }
 }
